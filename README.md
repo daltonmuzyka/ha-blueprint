@@ -11,17 +11,20 @@ state change, not just on a press.
 
 | Button | Action | LED |
 |---|---|---|
-| 1 | Bedroom light(s), mixed-aware on/off | Off / mixed / on; mirrors the light's actual RGB color when fully on |
+| 1 | Bedroom light(s), mixed-aware on/off | Off / mixed / on; mirrors the first light's actual RGB color when fully on |
 | 2 | All lights, mixed-aware on/off | Off / mixed / on |
-| 3 | Adaptive Lighting sleep mode switch, mixed-aware on/off | Off / mixed / on, distinct purple/blue hue |
+| 3 | Adaptive Lighting sleep mode switch(es), mixed-aware on/off | Off / mixed / on, distinct purple/blue hue |
 | 4 | Runs a goodnight script, waits (up to 30s) for it to finish, then arms the alarm in the chosen mode | Priority order: triggered (fast blink, full brightness) → pending (fast blink) → arming (slow pulse) → armed (solid blue) → goodnight running (slow pulse) → idle (dim red) |
 
-**Mixed-state press logic (buttons 1–3):** each target is inspected with
-`expand()` — if every member is already on, the press turns everything
-off; any other state (all off, or mixed — relevant when the input is a
-group of more than one entity) turns everything on first. A plain
-`toggle` would treat "mixed" as "on" and turn everything off on the
-first press, which is backwards from what's wanted here.
+Buttons 1–3 each take one or more entities directly in their input — **no
+light/switch group helper entity is needed.** Each target is inspected
+with `expand()` — if every selected entity is already on, the press turns
+them all off; any other state (all off, or mixed when more than one
+entity is selected) turns them all on first. A plain `toggle` would treat
+"mixed" as "on" and turn everything off on the first press, which is
+backwards from what's wanted here. Internally, all three buttons share
+one toggle step and one LED-coloring loop — only their entity lists and
+LED colors differ.
 
 ## Why `mode: parallel`
 

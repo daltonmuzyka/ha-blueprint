@@ -4,12 +4,19 @@ blueprint:
     One blueprint, one automation instance, covers all four BTN-1 buttons:
     what they DO on press, and what their LEDs SHOW at all times.
 
-    Button 1 → toggle bedroom lights (LED mirrors the light's own color)
+    Button 1 → toggle bedroom light(s) (LED mirrors the first light's color)
     Button 2 → toggle all lights (LED shows off / mixed / all-on)
     Button 3 → toggle Adaptive Lighting sleep mode (LED shows a distinct hue)
     Button 4 → run goodnight routine, then arm alarm once it finishes
                (LED shows idle / in-progress pulse / armed / pending pulse /
                triggered strobe, in that priority order)
+
+    Buttons 1–3 each accept one or more entities directly — no light/switch
+    group helper needed. "Mixed-aware": if every selected entity is already
+    on, the press turns them all off; anything else (all off, or mixed when
+    more than one is selected) turns them all on first. A plain toggle would
+    treat "mixed" as "on" and turn everything off on the first press, which
+    is backwards from what's wanted here.
 
     Runs in `parallel` mode: a button press and a state-change-driven LED
     resync can both be active at once without either one cancelling the
@@ -38,11 +45,13 @@ blueprint:
       selector:
         entity:
           domain: light
-    bedroom_light:
+    bedroom_lights:
       name: Bedroom Light(s)
+      description: One or more lights. No group entity required.
       selector:
         entity:
           domain: light
+          multiple: true
     # --- Button 2 ---
     btn2_event:
       name: "Button 2 Event Entity"
@@ -55,11 +64,12 @@ blueprint:
         entity:
           domain: light
     all_lights:
-      name: All Lights (group)
-      description: Must be a genuine light group entity so members can be inspected for the mixed on/off color.
+      name: All Lights
+      description: One or more lights. No group entity required.
       selector:
         entity:
           domain: light
+          multiple: true
     # --- Button 3 ---
     btn3_event:
       name: "Button 3 Event Entity"
@@ -71,11 +81,13 @@ blueprint:
       selector:
         entity:
           domain: light
-    sleep_mode_switch:
-      name: Adaptive Lighting Sleep Mode Switch
+    sleep_mode_switches:
+      name: Adaptive Lighting Sleep Mode Switch(es)
+      description: One or more switches. No group entity required.
       selector:
         entity:
           domain: switch
+          multiple: true
     # --- Button 4 ---
     btn4_event:
       name: "Button 4 Event Entity"
@@ -145,7 +157,8 @@ blueprint:
           max: 255
           mode: slider
     mixed_color:
-      name: Mixed-State Color (button 2 only)
+      name: Mixed-State Color (buttons 1–3)
+      description: Shown when some, but not all, of a button's selected entities are on.
       default: [255, 160, 0]
       selector:
         color_rgb: {}
@@ -225,13 +238,13 @@ trigger:
     to: click
     id: press_4
   - platform: state
-    entity_id: !input bedroom_light
+    entity_id: !input bedroom_lights
     id: sync
   - platform: state
     entity_id: !input all_lights
     id: sync
   - platform: state
-    entity_id: !input sleep_mode_switch
+    entity_id: !input sleep_mode_switches
     id: sync
   - platform: state
     entity_id: !input alarm_panel
@@ -251,9 +264,12 @@ trigger:
     id: sync
 condition: []
 variables:
-  bedroom_light_entity: !input bedroom_light
-  all_lights_entity: !input all_lights
-  sleep_switch_entity: !input sleep_mode_switch
+  bedroom_lights_entities: !input bedroom_lights
+  all_lights_entities: !input all_lights
+  sleep_switches_entities: !input sleep_mode_switches
+  btn1_led_entity: !input btn1_led
+  btn2_led_entity: !input btn2_led
+  btn3_led_entity: !input btn3_led
   alarm_entity: !input alarm_panel
   goodnight_entity: !input goodnight_action
   arm_mode_value: !input arm_mode
@@ -273,61 +289,26 @@ variables:
 action:
   # === What the button DOES (only one branch fires, on a press trigger) ===
   - choose:
-      - conditions: "{{ trigger.id == 'press_1' }}"
+      # Buttons 1-3 share one mixed-aware toggle: only turn everything off
+      # when every selected entity is already on; any other state (all
+      # off, or mixed when more than one entity is selected) turns
+      # everything on first. The service domain (light vs switch) is read
+      # off the entities themselves so one action step covers all three.
+      - conditions: "{{ trigger.id in ['press_1', 'press_2', 'press_3'] }}"
         sequence:
-          # Same mixed-aware logic as button 2: only turn off if every
-          # entity in bedroom_light is already on; anything else (all off,
-          # or mixed, in case it's a group of more than one light) turns
-          # everything on first.
           - variables:
-              press1_members: "{{ expand(bedroom_light_entity) }}"
-              press1_on: "{{ press1_members | selectattr('state', 'eq', 'on') | list | count }}"
-              press1_total: "{{ press1_members | count }}"
-          - if: "{{ press1_total > 0 and press1_on == press1_total }}"
-            then:
-              - action: light.turn_off
-                target:
-                  entity_id: !input bedroom_light
-            else:
-              - action: light.turn_on
-                target:
-                  entity_id: !input bedroom_light
-      - conditions: "{{ trigger.id == 'press_2' }}"
-        sequence:
-          # A plain toggle would treat "mixed" as "on" (a light group reports
-          # on if ANY member is on) and turn everything off on the first
-          # press. Instead: only turn off when every light is already on;
-          # any other state (all off, or mixed) turns everything on first.
-          - variables:
-              press2_members: "{{ expand(all_lights_entity) }}"
-              press2_on: "{{ press2_members | selectattr('state', 'eq', 'on') | list | count }}"
-              press2_total: "{{ press2_members | count }}"
-          - if: "{{ press2_total > 0 and press2_on == press2_total }}"
-            then:
-              - action: light.turn_off
-                target:
-                  entity_id: !input all_lights
-            else:
-              - action: light.turn_on
-                target:
-                  entity_id: !input all_lights
-      - conditions: "{{ trigger.id == 'press_3' }}"
-        sequence:
-          # Same pattern again — matters if sleep_mode_switch is ever a
-          # switch group covering more than one Adaptive Lighting instance.
-          - variables:
-              press3_members: "{{ expand(sleep_switch_entity) }}"
-              press3_on: "{{ press3_members | selectattr('state', 'eq', 'on') | list | count }}"
-              press3_total: "{{ press3_members | count }}"
-          - if: "{{ press3_total > 0 and press3_on == press3_total }}"
-            then:
-              - action: switch.turn_off
-                target:
-                  entity_id: !input sleep_mode_switch
-            else:
-              - action: switch.turn_on
-                target:
-                  entity_id: !input sleep_mode_switch
+              toggle_targets: >-
+                {{ {'press_1': bedroom_lights_entities,
+                    'press_2': all_lights_entities,
+                    'press_3': sleep_switches_entities}[trigger.id] }}
+              toggle_domain: "{{ toggle_targets[0].split('.')[0] }}"
+              toggle_members: "{{ expand(toggle_targets) }}"
+              toggle_all_on: >-
+                {{ toggle_members | count > 0 and
+                   toggle_members | selectattr('state', 'eq', 'on') | list | count == toggle_members | count }}
+          - action: "{{ toggle_domain ~ '.turn_' ~ ('off' if toggle_all_on else 'on') }}"
+            target:
+              entity_id: "{{ toggle_targets }}"
       - conditions: "{{ trigger.id == 'press_4' }}"
         sequence:
           - action: script.turn_on
@@ -359,61 +340,44 @@ action:
                       entity_id: !input alarm_panel
                     data: "{{ {'code': alarm_code_value} if alarm_code_value | length > 0 else {} }}"
   # === What the LEDs SHOW (runs every time, regardless of what triggered it) ===
+  # Buttons 1-3 share one off/mixed/on coloring rule, looped over each
+  # button's own LED, entities, and "fully on" color/brightness.
   - variables:
-      grp1_members: "{{ expand(bedroom_light_entity) }}"
-      grp1_on: "{{ grp1_members | selectattr('state', 'eq', 'on') | list | count }}"
-      grp1_total: "{{ grp1_members | count }}"
-  - action: light.turn_on
-    target:
-      entity_id: !input btn1_led
-    data:
-      rgb_color: >-
-        {% if grp1_total == 0 or grp1_on == 0 %}
-          {{ off_rgb }}
-        {% elif grp1_on == grp1_total %}
-          {% set c = state_attr(bedroom_light_entity, 'rgb_color') %}
-          {{ c if c is not none else on_rgb }}
-        {% else %}
-          {{ mixed_rgb }}
-        {% endif %}
-      brightness: "{{ off_br if grp1_on == 0 else on_br }}"
-      effect: "None"
-  - variables:
-      grp2_members: "{{ expand(all_lights_entity) }}"
-      grp2_on: "{{ grp2_members | selectattr('state', 'eq', 'on') | list | count }}"
-      grp2_total: "{{ grp2_members | count }}"
-  - action: light.turn_on
-    target:
-      entity_id: !input btn2_led
-    data:
-      rgb_color: >-
-        {% if grp2_total == 0 or grp2_on == 0 %}
-          {{ off_rgb }}
-        {% elif grp2_on == grp2_total %}
-          {{ on_rgb }}
-        {% else %}
-          {{ mixed_rgb }}
-        {% endif %}
-      brightness: "{{ off_br if grp2_on == 0 else on_br }}"
-      effect: "None"
-  - variables:
-      grp3_members: "{{ expand(sleep_switch_entity) }}"
-      grp3_on: "{{ grp3_members | selectattr('state', 'eq', 'on') | list | count }}"
-      grp3_total: "{{ grp3_members | count }}"
-  - action: light.turn_on
-    target:
-      entity_id: !input btn3_led
-    data:
-      rgb_color: >-
-        {% if grp3_total == 0 or grp3_on == 0 %}
-          {{ off_rgb }}
-        {% elif grp3_on == grp3_total %}
-          {{ btn3_rgb }}
-        {% else %}
-          {{ mixed_rgb }}
-        {% endif %}
-      brightness: "{{ off_br if grp3_on == 0 else btn3_br }}"
-      effect: "None"
+      led_groups: >-
+        {{ [
+          {'led': btn1_led_entity,
+           'members': expand(bedroom_lights_entities),
+           'on_color': state_attr(bedroom_lights_entities[0], 'rgb_color') or on_rgb,
+           'on_brightness': on_br},
+          {'led': btn2_led_entity,
+           'members': expand(all_lights_entities),
+           'on_color': on_rgb,
+           'on_brightness': on_br},
+          {'led': btn3_led_entity,
+           'members': expand(sleep_switches_entities),
+           'on_color': btn3_rgb,
+           'on_brightness': btn3_br},
+        ] }}
+  - repeat:
+      for_each: "{{ led_groups }}"
+      sequence:
+        - variables:
+            group_on: "{{ repeat.item.members | selectattr('state', 'eq', 'on') | list | count }}"
+            group_total: "{{ repeat.item.members | count }}"
+        - action: light.turn_on
+          target:
+            entity_id: "{{ repeat.item.led }}"
+          data:
+            rgb_color: >-
+              {% if group_total == 0 or group_on == 0 %}
+                {{ off_rgb }}
+              {% elif group_on == group_total %}
+                {{ repeat.item.on_color }}
+              {% else %}
+                {{ mixed_rgb }}
+              {% endif %}
+            brightness: "{{ off_br if group_on == 0 else repeat.item.on_brightness }}"
+            effect: "None"
   - choose:
       - conditions: "{{ states(alarm_entity) == 'triggered' }}"
         sequence:
