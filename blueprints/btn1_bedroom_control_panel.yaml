@@ -1,0 +1,472 @@
+blueprint:
+  name: BTN-1 Bedroom Control Panel
+  description: >
+    One blueprint, one automation instance, covers all four BTN-1 buttons:
+    what they DO on press, and what their LEDs SHOW at all times.
+
+    Button 1 → toggle bedroom lights (LED mirrors the light's own color)
+    Button 2 → toggle all lights (LED shows off / mixed / all-on)
+    Button 3 → toggle Adaptive Lighting sleep mode (LED shows a distinct hue)
+    Button 4 → run goodnight routine, then arm alarm once it finishes
+               (LED shows idle / in-progress pulse / armed / pending pulse /
+               triggered strobe, in that priority order)
+
+    Runs in `parallel` mode: a button press and a state-change-driven LED
+    resync can both be active at once without either one cancelling the
+    other. This matters specifically for button 4, which waits (up to 30s)
+    for the goodnight script to finish before arming — that wait must not
+    get cancelled by the script's own state change, which is exactly what
+    would happen under `restart` mode.
+
+    Uses the "Slow Pulse" and "Fast Blink" effects that ship on every BTN-1
+    LED by default — no ESPHome config changes required.
+
+    Requires the BTN-1 to stay awake (USB power, with its "Prevent Sleep"
+    switch left on). If it's allowed to deep-sleep, its firmware forces
+    the LED off on every sleep entry regardless of what this blueprint
+    sets, and persistent state feedback won't hold.
+  domain: automation
+  input:
+    # --- Button 1 ---
+    btn1_event:
+      name: "Button 1 Event Entity"
+      selector:
+        entity:
+          domain: event
+    btn1_led:
+      name: "Button 1 LED"
+      selector:
+        entity:
+          domain: light
+    bedroom_light:
+      name: Bedroom Light(s)
+      selector:
+        entity:
+          domain: light
+    # --- Button 2 ---
+    btn2_event:
+      name: "Button 2 Event Entity"
+      selector:
+        entity:
+          domain: event
+    btn2_led:
+      name: "Button 2 LED"
+      selector:
+        entity:
+          domain: light
+    all_lights:
+      name: All Lights (group)
+      description: Must be a genuine light group entity so members can be inspected for the mixed on/off color.
+      selector:
+        entity:
+          domain: light
+    # --- Button 3 ---
+    btn3_event:
+      name: "Button 3 Event Entity"
+      selector:
+        entity:
+          domain: event
+    btn3_led:
+      name: "Button 3 LED"
+      selector:
+        entity:
+          domain: light
+    sleep_mode_switch:
+      name: Adaptive Lighting Sleep Mode Switch
+      selector:
+        entity:
+          domain: switch
+    # --- Button 4 ---
+    btn4_event:
+      name: "Button 4 Event Entity"
+      selector:
+        entity:
+          domain: event
+    btn4_led:
+      name: "Button 4 LED"
+      selector:
+        entity:
+          domain: light
+    goodnight_action:
+      name: Goodnight Script
+      description: >
+        Must be a script entity, not a scene. The LED logic watches this
+        entity's own on/off state to know the sequence is actively running
+        — scenes activate instantly and don't expose a running state.
+      selector:
+        entity:
+          domain: script
+    alarm_panel:
+      name: Alarm Panel
+      selector:
+        entity:
+          domain: alarm_control_panel
+    arm_mode:
+      name: Arm Mode
+      default: armed_home
+      selector:
+        select:
+          options:
+            - label: "Stay (armed_home)"
+              value: armed_home
+            - label: "Away (armed_away)"
+              value: armed_away
+            - label: "Night (armed_night)"
+              value: armed_night
+    alarm_code:
+      name: Alarm Code (optional)
+      default: ""
+      selector:
+        text: {}
+    # --- Shared palette (buttons 1 & 2) ---
+    on_color:
+      name: "On Color (buttons 1 & 2)"
+      default: [0, 255, 80]
+      selector:
+        color_rgb: {}
+    on_brightness:
+      default: 180
+      selector:
+        number:
+          min: 1
+          max: 255
+          mode: slider
+    off_color:
+      name: "Off Color (all buttons idle state)"
+      description: Kept dim rather than fully black, so buttons stay visible at night.
+      default: [255, 40, 0]
+      selector:
+        color_rgb: {}
+    off_brightness:
+      default: 20
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: slider
+    mixed_color:
+      name: Mixed-State Color (button 2 only)
+      default: [255, 160, 0]
+      selector:
+        color_rgb: {}
+    # --- Button 3 palette ---
+    btn3_active_color:
+      name: Sleep Mode Active Color (button 3)
+      default: [140, 60, 255]
+      selector:
+        color_rgb: {}
+    btn3_active_brightness:
+      default: 120
+      selector:
+        number:
+          min: 1
+          max: 255
+          mode: slider
+    # --- Button 4 palette ---
+    btn4_armed_color:
+      name: Armed Color (button 4)
+      default: [30, 60, 255]
+      selector:
+        color_rgb: {}
+    btn4_armed_brightness:
+      default: 150
+      selector:
+        number:
+          min: 1
+          max: 255
+          mode: slider
+    btn4_transition_color:
+      name: In-Progress Color (button 4)
+      description: Used while the goodnight script is running and while the alarm is arming (exit delay).
+      default: [255, 160, 0]
+      selector:
+        color_rgb: {}
+    btn4_transition_brightness:
+      default: 150
+      selector:
+        number:
+          min: 1
+          max: 255
+          mode: slider
+    btn4_alert_color:
+      name: Alert Color (button 4)
+      description: Used for both the pending (entry-delay) pulse and the triggered strobe.
+      default: [255, 0, 0]
+      selector:
+        color_rgb: {}
+    # --- Device reconnect (for reboots/OTA, not routine sleep) ---
+    online_sensor:
+      name: BTN-1 "Online" Binary Sensor
+      description: The device's own connectivity status sensor — used to resync LEDs immediately after a reboot or reconnect.
+      selector:
+        entity:
+          domain: binary_sensor
+mode: parallel
+max: 10
+trigger:
+  - platform: state
+    entity_id: !input btn1_event
+    attribute: event_type
+    to: click
+    id: press_1
+  - platform: state
+    entity_id: !input btn2_event
+    attribute: event_type
+    to: click
+    id: press_2
+  - platform: state
+    entity_id: !input btn3_event
+    attribute: event_type
+    to: click
+    id: press_3
+  - platform: state
+    entity_id: !input btn4_event
+    attribute: event_type
+    to: click
+    id: press_4
+  - platform: state
+    entity_id: !input bedroom_light
+    id: sync
+  - platform: state
+    entity_id: !input all_lights
+    id: sync
+  - platform: state
+    entity_id: !input sleep_mode_switch
+    id: sync
+  - platform: state
+    entity_id: !input alarm_panel
+    id: sync
+  - platform: state
+    entity_id: !input goodnight_action
+    id: sync
+  - platform: state
+    entity_id: !input online_sensor
+    to: "on"
+    id: sync
+  - platform: homeassistant
+    event: start
+    id: sync
+  - platform: event
+    event_type: automation_reloaded
+    id: sync
+condition: []
+variables:
+  bedroom_light_entity: !input bedroom_light
+  all_lights_entity: !input all_lights
+  sleep_switch_entity: !input sleep_mode_switch
+  alarm_entity: !input alarm_panel
+  goodnight_entity: !input goodnight_action
+  arm_mode_value: !input arm_mode
+  alarm_code_value: !input alarm_code
+  on_rgb: !input on_color
+  on_br: !input on_brightness
+  off_rgb: !input off_color
+  off_br: !input off_brightness
+  mixed_rgb: !input mixed_color
+  btn3_rgb: !input btn3_active_color
+  btn3_br: !input btn3_active_brightness
+  btn4_armed_rgb: !input btn4_armed_color
+  btn4_armed_br: !input btn4_armed_brightness
+  btn4_trans_rgb: !input btn4_transition_color
+  btn4_trans_br: !input btn4_transition_brightness
+  btn4_alert_rgb: !input btn4_alert_color
+action:
+  # === What the button DOES (only one branch fires, on a press trigger) ===
+  - choose:
+      - conditions: "{{ trigger.id == 'press_1' }}"
+        sequence:
+          # Same mixed-aware logic as button 2: only turn off if every
+          # entity in bedroom_light is already on; anything else (all off,
+          # or mixed, in case it's a group of more than one light) turns
+          # everything on first.
+          - variables:
+              press1_members: "{{ expand(bedroom_light_entity) }}"
+              press1_on: "{{ press1_members | selectattr('state', 'eq', 'on') | list | count }}"
+              press1_total: "{{ press1_members | count }}"
+          - if: "{{ press1_total > 0 and press1_on == press1_total }}"
+            then:
+              - action: light.turn_off
+                target:
+                  entity_id: !input bedroom_light
+            else:
+              - action: light.turn_on
+                target:
+                  entity_id: !input bedroom_light
+      - conditions: "{{ trigger.id == 'press_2' }}"
+        sequence:
+          # A plain toggle would treat "mixed" as "on" (a light group reports
+          # on if ANY member is on) and turn everything off on the first
+          # press. Instead: only turn off when every light is already on;
+          # any other state (all off, or mixed) turns everything on first.
+          - variables:
+              press2_members: "{{ expand(all_lights_entity) }}"
+              press2_on: "{{ press2_members | selectattr('state', 'eq', 'on') | list | count }}"
+              press2_total: "{{ press2_members | count }}"
+          - if: "{{ press2_total > 0 and press2_on == press2_total }}"
+            then:
+              - action: light.turn_off
+                target:
+                  entity_id: !input all_lights
+            else:
+              - action: light.turn_on
+                target:
+                  entity_id: !input all_lights
+      - conditions: "{{ trigger.id == 'press_3' }}"
+        sequence:
+          # Same pattern again — matters if sleep_mode_switch is ever a
+          # switch group covering more than one Adaptive Lighting instance.
+          - variables:
+              press3_members: "{{ expand(sleep_switch_entity) }}"
+              press3_on: "{{ press3_members | selectattr('state', 'eq', 'on') | list | count }}"
+              press3_total: "{{ press3_members | count }}"
+          - if: "{{ press3_total > 0 and press3_on == press3_total }}"
+            then:
+              - action: switch.turn_off
+                target:
+                  entity_id: !input sleep_mode_switch
+            else:
+              - action: switch.turn_on
+                target:
+                  entity_id: !input sleep_mode_switch
+      - conditions: "{{ trigger.id == 'press_4' }}"
+        sequence:
+          - action: script.turn_on
+            target:
+              entity_id: !input goodnight_action
+          # The script starting is itself a "sync" trigger, so a separate
+          # parallel run shows the in-progress pulse immediately — this
+          # run just waits for completion before arming.
+          - wait_template: "{{ is_state(goodnight_entity, 'off') }}"
+            timeout: "00:00:30"
+            continue_on_timeout: true
+          - choose:
+              - conditions: "{{ arm_mode_value == 'armed_home' }}"
+                sequence:
+                  - action: alarm_control_panel.alarm_arm_home
+                    target:
+                      entity_id: !input alarm_panel
+                    data: "{{ {'code': alarm_code_value} if alarm_code_value | length > 0 else {} }}"
+              - conditions: "{{ arm_mode_value == 'armed_away' }}"
+                sequence:
+                  - action: alarm_control_panel.alarm_arm_away
+                    target:
+                      entity_id: !input alarm_panel
+                    data: "{{ {'code': alarm_code_value} if alarm_code_value | length > 0 else {} }}"
+              - conditions: "{{ arm_mode_value == 'armed_night' }}"
+                sequence:
+                  - action: alarm_control_panel.alarm_arm_night
+                    target:
+                      entity_id: !input alarm_panel
+                    data: "{{ {'code': alarm_code_value} if alarm_code_value | length > 0 else {} }}"
+  # === What the LEDs SHOW (runs every time, regardless of what triggered it) ===
+  - variables:
+      grp1_members: "{{ expand(bedroom_light_entity) }}"
+      grp1_on: "{{ grp1_members | selectattr('state', 'eq', 'on') | list | count }}"
+      grp1_total: "{{ grp1_members | count }}"
+  - action: light.turn_on
+    target:
+      entity_id: !input btn1_led
+    data:
+      rgb_color: >-
+        {% if grp1_total == 0 or grp1_on == 0 %}
+          {{ off_rgb }}
+        {% elif grp1_on == grp1_total %}
+          {% set c = state_attr(bedroom_light_entity, 'rgb_color') %}
+          {{ c if c is not none else on_rgb }}
+        {% else %}
+          {{ mixed_rgb }}
+        {% endif %}
+      brightness: "{{ off_br if grp1_on == 0 else on_br }}"
+      effect: "None"
+  - variables:
+      grp2_members: "{{ expand(all_lights_entity) }}"
+      grp2_on: "{{ grp2_members | selectattr('state', 'eq', 'on') | list | count }}"
+      grp2_total: "{{ grp2_members | count }}"
+  - action: light.turn_on
+    target:
+      entity_id: !input btn2_led
+    data:
+      rgb_color: >-
+        {% if grp2_total == 0 or grp2_on == 0 %}
+          {{ off_rgb }}
+        {% elif grp2_on == grp2_total %}
+          {{ on_rgb }}
+        {% else %}
+          {{ mixed_rgb }}
+        {% endif %}
+      brightness: "{{ off_br if grp2_on == 0 else on_br }}"
+      effect: "None"
+  - variables:
+      grp3_members: "{{ expand(sleep_switch_entity) }}"
+      grp3_on: "{{ grp3_members | selectattr('state', 'eq', 'on') | list | count }}"
+      grp3_total: "{{ grp3_members | count }}"
+  - action: light.turn_on
+    target:
+      entity_id: !input btn3_led
+    data:
+      rgb_color: >-
+        {% if grp3_total == 0 or grp3_on == 0 %}
+          {{ off_rgb }}
+        {% elif grp3_on == grp3_total %}
+          {{ btn3_rgb }}
+        {% else %}
+          {{ mixed_rgb }}
+        {% endif %}
+      brightness: "{{ off_br if grp3_on == 0 else btn3_br }}"
+      effect: "None"
+  - choose:
+      - conditions: "{{ states(alarm_entity) == 'triggered' }}"
+        sequence:
+          - action: light.turn_on
+            target:
+              entity_id: !input btn4_led
+            data:
+              rgb_color: "{{ btn4_alert_rgb }}"
+              brightness: 255
+              effect: "Fast Blink"
+      - conditions: "{{ states(alarm_entity) == 'pending' }}"
+        sequence:
+          - action: light.turn_on
+            target:
+              entity_id: !input btn4_led
+            data:
+              rgb_color: "{{ btn4_alert_rgb }}"
+              brightness: 180
+              effect: "Fast Blink"
+      - conditions: "{{ states(alarm_entity) == 'arming' }}"
+        sequence:
+          - action: light.turn_on
+            target:
+              entity_id: !input btn4_led
+            data:
+              rgb_color: "{{ btn4_trans_rgb }}"
+              brightness: "{{ btn4_trans_br }}"
+              effect: "Slow Pulse"
+      - conditions: >-
+          {{ states(alarm_entity) in ['armed_home', 'armed_away', 'armed_night',
+             'armed_vacation', 'armed_custom_bypass'] }}
+        sequence:
+          - action: light.turn_on
+            target:
+              entity_id: !input btn4_led
+            data:
+              rgb_color: "{{ btn4_armed_rgb }}"
+              brightness: "{{ btn4_armed_br }}"
+              effect: "None"
+      - conditions: "{{ is_state(goodnight_entity, 'on') }}"
+        sequence:
+          - action: light.turn_on
+            target:
+              entity_id: !input btn4_led
+            data:
+              rgb_color: "{{ btn4_trans_rgb }}"
+              brightness: "{{ btn4_trans_br }}"
+              effect: "Slow Pulse"
+    default:
+      - action: light.turn_on
+        target:
+          entity_id: !input btn4_led
+        data:
+          rgb_color: "{{ off_rgb }}"
+          brightness: "{{ off_br }}"
+          effect: "None"
