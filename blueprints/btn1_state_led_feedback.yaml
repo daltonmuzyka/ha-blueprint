@@ -1,0 +1,265 @@
+blueprint:
+  name: BTN-1 State-Based LED Feedback
+  description: >
+    Drives all four BTN-1 LEDs purely from entity state — no button-press
+    actions here. Each LED watches one or more entities you choose (a
+    light, a switch, a binary_sensor, an input_boolean — anything with a
+    literal on/off state) and shows an idle color when every watched
+    entity is off, its own "on" color when every watched entity is on,
+    and a mixed color when they disagree (only relevant if you assign
+    more than one entity to that LED). Recomputed on every relevant
+    state change, plus at Home Assistant startup and on blueprint reload.
+
+    Leave an LED's "Target Entities" empty to skip it entirely — you
+    don't need to wire up all four buttons.
+
+    Pairs with the official Apollo Automation BTN-1 button-action
+    blueprint (github.com/ApolloAutomation/Blueprints, BTN-1/BTN-1.yaml),
+    which handles what each click type DOES; this blueprint only handles
+    what the LEDs SHOW, as a second, independent automation.
+
+    Uses `mode: restart` rather than `parallel`: unlike a combined
+    press-and-feedback blueprint, there's no long-running wait step here
+    that a resync could interrupt, so each state change simply
+    recomputes all four LEDs fresh.
+  domain: automation
+  input:
+    led_1:
+      name: "LED 1"
+      icon: mdi:numeric-1-box-outline
+      description: Leave "Target Entities" empty to skip this LED.
+      collapsed: false
+      input:
+        led_1_entity:
+          name: LED 1 Light Entity
+          default: ""
+          selector:
+            entity:
+              domain: light
+        led_1_targets:
+          name: Target Entities
+          description: One or more entities whose combined on/off state drives this LED.
+          default: []
+          selector:
+            entity:
+              multiple: true
+        led_1_on_color:
+          name: On Color
+          default: [0, 255, 80]
+          selector:
+            color_rgb: {}
+        led_1_on_brightness:
+          name: On Brightness
+          default: 180
+          selector:
+            number:
+              min: 1
+              max: 255
+              mode: slider
+        led_1_mixed_color:
+          name: Mixed Color
+          description: Shown when some, but not all, target entities are on. Irrelevant with a single target entity.
+          default: [255, 160, 0]
+          selector:
+            color_rgb: {}
+    led_2:
+      name: "LED 2"
+      icon: mdi:numeric-2-box-outline
+      description: Leave "Target Entities" empty to skip this LED.
+      collapsed: true
+      input:
+        led_2_entity:
+          name: LED 2 Light Entity
+          default: ""
+          selector:
+            entity:
+              domain: light
+        led_2_targets:
+          name: Target Entities
+          description: One or more entities whose combined on/off state drives this LED.
+          default: []
+          selector:
+            entity:
+              multiple: true
+        led_2_on_color:
+          name: On Color
+          default: [0, 140, 255]
+          selector:
+            color_rgb: {}
+        led_2_on_brightness:
+          name: On Brightness
+          default: 180
+          selector:
+            number:
+              min: 1
+              max: 255
+              mode: slider
+        led_2_mixed_color:
+          name: Mixed Color
+          description: Shown when some, but not all, target entities are on. Irrelevant with a single target entity.
+          default: [255, 160, 0]
+          selector:
+            color_rgb: {}
+    led_3:
+      name: "LED 3"
+      icon: mdi:numeric-3-box-outline
+      description: Leave "Target Entities" empty to skip this LED.
+      collapsed: true
+      input:
+        led_3_entity:
+          name: LED 3 Light Entity
+          default: ""
+          selector:
+            entity:
+              domain: light
+        led_3_targets:
+          name: Target Entities
+          description: One or more entities whose combined on/off state drives this LED.
+          default: []
+          selector:
+            entity:
+              multiple: true
+        led_3_on_color:
+          name: On Color
+          default: [140, 60, 255]
+          selector:
+            color_rgb: {}
+        led_3_on_brightness:
+          name: On Brightness
+          default: 150
+          selector:
+            number:
+              min: 1
+              max: 255
+              mode: slider
+        led_3_mixed_color:
+          name: Mixed Color
+          description: Shown when some, but not all, target entities are on. Irrelevant with a single target entity.
+          default: [255, 160, 0]
+          selector:
+            color_rgb: {}
+    led_4:
+      name: "LED 4"
+      icon: mdi:numeric-4-box-outline
+      description: Leave "Target Entities" empty to skip this LED.
+      collapsed: true
+      input:
+        led_4_entity:
+          name: LED 4 Light Entity
+          default: ""
+          selector:
+            entity:
+              domain: light
+        led_4_targets:
+          name: Target Entities
+          description: One or more entities whose combined on/off state drives this LED.
+          default: []
+          selector:
+            entity:
+              multiple: true
+        led_4_on_color:
+          name: On Color
+          default: [255, 0, 60]
+          selector:
+            color_rgb: {}
+        led_4_on_brightness:
+          name: On Brightness
+          default: 180
+          selector:
+            number:
+              min: 1
+              max: 255
+              mode: slider
+        led_4_mixed_color:
+          name: Mixed Color
+          description: Shown when some, but not all, target entities are on. Irrelevant with a single target entity.
+          default: [255, 160, 0]
+          selector:
+            color_rgb: {}
+    off_color:
+      name: Off Color (shared idle state)
+      description: Shown by any LED whose target entities are all off. Kept dim rather than fully black, so buttons stay visible at night.
+      default: [255, 40, 0]
+      selector:
+        color_rgb: {}
+    off_brightness:
+      default: 20
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: slider
+mode: restart
+trigger_variables:
+  led_1_targets: !input led_1_targets
+  led_2_targets: !input led_2_targets
+  led_3_targets: !input led_3_targets
+  led_4_targets: !input led_4_targets
+  all_targets: "{{ led_1_targets + led_2_targets + led_3_targets + led_4_targets }}"
+trigger:
+  - platform: state
+    entity_id: "{{ all_targets }}"
+    id: sync
+  - platform: homeassistant
+    event: start
+    id: sync
+  - platform: event
+    event_type: automation_reloaded
+    id: sync
+condition: []
+variables:
+  led_1_led: !input led_1_entity
+  led_1_targets: !input led_1_targets
+  led_1_on_rgb: !input led_1_on_color
+  led_1_on_br: !input led_1_on_brightness
+  led_1_mixed_rgb: !input led_1_mixed_color
+  led_2_led: !input led_2_entity
+  led_2_targets: !input led_2_targets
+  led_2_on_rgb: !input led_2_on_color
+  led_2_on_br: !input led_2_on_brightness
+  led_2_mixed_rgb: !input led_2_mixed_color
+  led_3_led: !input led_3_entity
+  led_3_targets: !input led_3_targets
+  led_3_on_rgb: !input led_3_on_color
+  led_3_on_br: !input led_3_on_brightness
+  led_3_mixed_rgb: !input led_3_mixed_color
+  led_4_led: !input led_4_entity
+  led_4_targets: !input led_4_targets
+  led_4_on_rgb: !input led_4_on_color
+  led_4_on_br: !input led_4_on_brightness
+  led_4_mixed_rgb: !input led_4_mixed_color
+  off_rgb: !input off_color
+  off_br: !input off_brightness
+action:
+  # Drop any LED whose Target Entities was left empty, then recompute the
+  # rest: off / mixed / on, based purely on how many of each LED's targets
+  # are currently "on".
+  - variables:
+      led_configs: >-
+        {{ [
+          {'led': led_1_led, 'targets': led_1_targets, 'on_color': led_1_on_rgb, 'on_brightness': led_1_on_br, 'mixed_color': led_1_mixed_rgb},
+          {'led': led_2_led, 'targets': led_2_targets, 'on_color': led_2_on_rgb, 'on_brightness': led_2_on_br, 'mixed_color': led_2_mixed_rgb},
+          {'led': led_3_led, 'targets': led_3_targets, 'on_color': led_3_on_rgb, 'on_brightness': led_3_on_br, 'mixed_color': led_3_mixed_rgb},
+          {'led': led_4_led, 'targets': led_4_targets, 'on_color': led_4_on_rgb, 'on_brightness': led_4_on_br, 'mixed_color': led_4_mixed_rgb},
+        ] | rejectattr('targets', 'eq', []) | list }}
+  - repeat:
+      for_each: "{{ led_configs }}"
+      sequence:
+        - variables:
+            members: "{{ expand(repeat.item.targets) }}"
+            on_count: "{{ members | selectattr('state', 'eq', 'on') | list | count }}"
+            total: "{{ members | count }}"
+        - action: light.turn_on
+          target:
+            entity_id: "{{ repeat.item.led }}"
+          data:
+            rgb_color: >-
+              {% if total == 0 or on_count == 0 %}
+                {{ off_rgb }}
+              {% elif on_count == total %}
+                {{ repeat.item.on_color }}
+              {% else %}
+                {{ repeat.item.mixed_color }}
+              {% endif %}
+            brightness: "{{ off_br if on_count == 0 else repeat.item.on_brightness }}"
+            effect: "None"

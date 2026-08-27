@@ -1,13 +1,25 @@
-# BTN-1 Bedroom Control Panel
+# BTN-1 Home Assistant Blueprints
 
-A Home Assistant automation blueprint for the [Apollo Automation
+Home Assistant automation blueprints for the [Apollo Automation
 BTN-1](https://apolloautomation.com/) macro deck, running its stock
-firmware (`BTN-1_Minimal.yaml` package → `Core.yaml`). One blueprint, one
-automation instance, covers all four buttons: what each button press
-*does*, and what all four LEDs *show* — recomputed on every relevant
-state change, not just on a press.
+firmware (`BTN-1_Minimal.yaml` package → `Core.yaml`).
 
-## What each button does
+- [**BTN-1 Bedroom Control Panel**](#btn-1-bedroom-control-panel) — one
+  automation that pairs specific button presses with matching LED
+  feedback.
+- [**BTN-1 State-Based LED Feedback**](#btn-1-state-based-led-feedback) —
+  a standalone, general-purpose blueprint that only drives the LEDs from
+  entity state, with no button-press actions of its own. Pairs with
+  [Apollo Automation's official BTN-1 button-action blueprint](https://github.com/ApolloAutomation/Blueprints/blob/main/BTN-1/BTN-1.yaml),
+  which handles what each click type *does*.
+
+## BTN-1 Bedroom Control Panel
+
+One blueprint, one automation instance, covers all four buttons: what
+each button press *does*, and what all four LEDs *show* — recomputed on
+every relevant state change, not just on a press.
+
+### What each button does
 
 | Button | Action | LED |
 |---|---|---|
@@ -26,7 +38,7 @@ backwards from what's wanted here. Internally, all three buttons share
 one toggle step and one LED-coloring loop — only their entity lists and
 LED colors differ.
 
-## Why `mode: parallel`
+### Why `mode: parallel`
 
 Button 4 waits for the goodnight script to finish before arming the
 alarm. The script starting is itself a state change that matches one of
@@ -37,7 +49,7 @@ press-triggered run keeps waiting undisturbed, while a separate run
 spawned by the script's own state change immediately shows the
 "in-progress" LED pulse.
 
-## Requirements
+### Requirements
 
 - **BTN-1 must stay awake.** It ships with a `deep_sleep` component whose
   `on_shutdown` action forces the LED off — a `switch.prevent_sleep`
@@ -56,7 +68,7 @@ spawned by the script's own state change immediately shows the
   fire `click` / `double_click` / `triple_click` / `hold` (not
   `single_click`).
 
-## Installation
+### Installation
 
 1. In Home Assistant, go to **Settings → Automations & Scenes →
    Blueprints → Import Blueprint**, and paste the raw URL of
@@ -69,6 +81,49 @@ spawned by the script's own state change immediately shows the
    confirmed in Developer Tools → States.
 4. Adjust the color/brightness inputs to taste; the defaults are chosen
    to stay dim but visible at night.
+
+## BTN-1 State-Based LED Feedback
+
+A standalone blueprint that drives all four BTN-1 LEDs purely from
+entity state — it contains no button-press logic at all. Use it on its
+own, or alongside [Apollo Automation's official BTN-1 button-action
+blueprint](https://github.com/ApolloAutomation/Blueprints/blob/main/BTN-1/BTN-1.yaml)
+as a second, independent automation: that one handles what each click
+type *does*, this one only handles what the LEDs *show*.
+
+Each of the four LEDs gets its own collapsible input section — mirroring
+the per-button layout of Apollo's own blueprint — containing:
+
+- **Target Entities** — one or more entities to watch (a light, a
+  switch, a `binary_sensor`, an `input_boolean`, anything with a literal
+  on/off state). Leave this empty to skip that LED entirely; you don't
+  need to wire up all four buttons.
+- **On Color** / **On Brightness** — shown when every target entity is on.
+- **Mixed Color** — shown when some, but not all, target entities are on
+  (only relevant if you assign more than one entity to that LED).
+
+A shared **Off Color** / **Off Brightness** (dim rather than fully black,
+so buttons stay visible at night) applies whenever an LED's targets are
+all off.
+
+### Why `mode: restart` (not `parallel`)
+
+Unlike the combined Bedroom Control Panel blueprint, there's no
+long-running wait step here that a resync could interrupt — every run
+just recomputes all configured LEDs from current state and finishes.
+`restart` is simpler and sufficient.
+
+### Installation
+
+1. In Home Assistant, go to **Settings → Automations & Scenes →
+   Blueprints → Import Blueprint**, and paste the raw URL of
+   [`blueprints/btn1_state_led_feedback.yaml`](blueprints/btn1_state_led_feedback.yaml)
+   from this repo — or copy the file directly into
+   `config/blueprints/automation/`.
+2. Create a new automation from the blueprint.
+3. For each LED you want to use, pick its light entity and one or more
+   target entities to watch; leave unused LEDs' target entities empty.
+4. Adjust the color/brightness inputs to taste.
 
 ## License
 
