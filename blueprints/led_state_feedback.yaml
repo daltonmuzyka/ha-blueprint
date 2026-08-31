@@ -1,0 +1,121 @@
+blueprint:
+  name: LED State Feedback
+  description: >
+    Drives one LED from the state of one or more target entities: an idle
+    color when they're all in the "off" state, an "on" color when they're
+    all outside it, and a mixed color when they disagree (only relevant
+    with more than one target entity). Recomputed on every relevant state
+    change, plus at Home Assistant startup and on blueprint reload.
+
+    Apply this blueprint once per LED you want to drive — e.g. three
+    separate automations for a bedroom light, an "all lights" group, and
+    an alarm panel — instead of hand-writing a near-identical automation
+    each time. Works with any RGB(W) light, not just an Apollo BTN-1.
+
+    "Off State" defaults to `off`, which covers lights, switches,
+    binary_sensors, and input_booleans as-is. Point this at an entity
+    with different state names — e.g. an alarm_control_panel, whose
+    states are `disarmed` / `armed_home` / `pending` / etc. — by setting
+    Off State to `disarmed`; every other state it can report then counts
+    as "on", with no separate handling needed for each one.
+
+    Uses `mode: restart`: each state change simply recomputes the LED
+    fresh, so there's nothing gained by letting overlapping runs queue up.
+  domain: automation
+  input:
+    led_entity:
+      name: LED / Light Entity
+      description: The light this automation controls.
+      selector:
+        entity:
+          domain: light
+    target_entities:
+      name: Target Entities
+      description: One or more entities whose combined state drives the LED.
+      selector:
+        entity:
+          multiple: true
+    off_state:
+      name: Off State
+      description: >-
+        The state value that counts as "off" for the target entities. Any
+        other state counts as "on". Default "off" works for
+        lights/switches/binary_sensors; use e.g. "disarmed" for an
+        alarm_control_panel.
+      default: "off"
+      selector:
+        text: {}
+    on_color:
+      name: On Color
+      description: Shown when every target entity is outside the Off State.
+      default: [0, 255, 80]
+      selector:
+        color_rgb: {}
+    on_brightness:
+      default: 180
+      selector:
+        number:
+          min: 1
+          max: 255
+          mode: slider
+    off_color:
+      name: Off Color
+      description: Shown when every target entity is in the Off State. Kept dim rather than fully black, so the button stays visible at night.
+      default: [255, 40, 0]
+      selector:
+        color_rgb: {}
+    off_brightness:
+      default: 20
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: slider
+    mixed_color:
+      name: Mixed Color
+      description: Shown when some, but not all, target entities are outside the Off State. Irrelevant with a single target entity.
+      default: [255, 160, 0]
+      selector:
+        color_rgb: {}
+mode: restart
+trigger_variables:
+  target_entities: !input target_entities
+trigger:
+  - platform: state
+    entity_id: "{{ target_entities }}"
+    id: sync
+  - platform: homeassistant
+    event: start
+    id: sync
+  - platform: event
+    event_type: automation_reloaded
+    id: sync
+condition: []
+variables:
+  led_entity_value: !input led_entity
+  target_entities_value: !input target_entities
+  off_state_value: !input off_state
+  on_rgb: !input on_color
+  on_br: !input on_brightness
+  off_rgb: !input off_color
+  off_br: !input off_brightness
+  mixed_rgb: !input mixed_color
+action:
+  - variables:
+      members: "{{ expand(target_entities_value) }}"
+      on_count: "{{ members | rejectattr('state', 'eq', off_state_value) | list | count }}"
+      total: "{{ members | count }}"
+  - action: light.turn_on
+    target:
+      entity_id: "{{ led_entity_value }}"
+    data:
+      rgb_color: >-
+        {% if total == 0 or on_count == 0 %}
+          {{ off_rgb }}
+        {% elif on_count == total %}
+          {{ on_rgb }}
+        {% else %}
+          {{ mixed_rgb }}
+        {% endif %}
+      brightness: "{{ off_br if on_count == 0 else on_br }}"
+      effect: "None"

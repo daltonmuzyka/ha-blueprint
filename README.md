@@ -8,10 +8,15 @@ firmware (`BTN-1_Minimal.yaml` package → `Core.yaml`).
   automation that pairs specific button presses with matching LED
   feedback.
 - [**BTN-1 State-Based LED Feedback**](#btn-1-state-based-led-feedback) —
-  a standalone, general-purpose blueprint that only drives the LEDs from
-  entity state, with no button-press actions of its own. Pairs with
-  [Apollo Automation's official BTN-1 button-action blueprint](https://github.com/ApolloAutomation/Blueprints/blob/main/BTN-1/BTN-1.yaml),
+  a standalone blueprint that drives all four BTN-1 LEDs from entity
+  state in one automation, with no button-press actions of its own.
+  Pairs with [Apollo Automation's official BTN-1 button-action
+  blueprint](https://github.com/ApolloAutomation/Blueprints/blob/main/BTN-1/BTN-1.yaml),
   which handles what each click type *does*.
+- [**LED State Feedback**](#led-state-feedback) — the same state→color
+  logic as above, but scoped to one LED per automation instance. Apply
+  it once per LED instead of configuring all four at once; works with
+  any RGB(W) light, not just a BTN-1.
 
 ## BTN-1 Bedroom Control Panel
 
@@ -132,6 +137,41 @@ just recomputes all configured LEDs from current state and finishes.
 3. For each LED you want to use, pick its light entity and one or more
    target entities to watch; leave unused LEDs' target entities empty.
 4. Adjust the color/brightness inputs to taste.
+
+## LED State Feedback
+
+The single-LED version of the blueprint above: one automation instance
+drives one LED from one or more target entities' state, using the same
+off/mixed/on model and the same **Off State** input for non-binary
+domains (e.g. `disarmed` for an `alarm_control_panel`).
+
+Use this instead of BTN-1 State-Based LED Feedback when you'd rather
+manage each LED as its own automation — for example, three separate
+instances for a bedroom light, an "all lights" group, and an alarm
+panel, instead of one automation configuring all four LEDs at once. Each
+instance takes:
+
+- **LED / Light Entity** — the light this instance controls.
+- **Target Entities** — one or more entities whose combined state drives it.
+- **Off State** (default `off`) — the state that counts as "off"; anything
+  else counts as "on".
+- **On Color** / **On Brightness**, **Off Color** / **Off Brightness**,
+  **Mixed Color** (relevant only with more than one target entity).
+
+Uses `mode: restart` for the same reason as BTN-1 State-Based LED
+Feedback: no long-running step exists here that a resync could interrupt.
+
+### Installation
+
+1. In Home Assistant, go to **Settings → Automations & Scenes →
+   Blueprints → Import Blueprint**, and paste the raw URL of
+   [`blueprints/led_state_feedback.yaml`](blueprints/led_state_feedback.yaml)
+   from this repo — or copy the file directly into
+   `config/blueprints/automation/`.
+2. Create one automation from the blueprint per LED you want to drive
+   (e.g. once for a bedroom light, once for an alarm panel).
+3. Fill in that LED's entity, its target entities, and adjust colors/
+   brightness/off state to taste.
 
 ## License
 
