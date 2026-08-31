@@ -95,16 +95,24 @@ Each of the four LEDs gets its own collapsible input section — mirroring
 the per-button layout of Apollo's own blueprint — containing:
 
 - **Target Entities** — one or more entities to watch (a light, a
-  switch, a `binary_sensor`, an `input_boolean`, anything with a literal
-  on/off state). Leave this empty to skip that LED entirely; you don't
-  need to wire up all four buttons.
-- **On Color** / **On Brightness** — shown when every target entity is on.
-- **Mixed Color** — shown when some, but not all, target entities are on
-  (only relevant if you assign more than one entity to that LED).
+  switch, a `binary_sensor`, an `alarm_control_panel`, anything with a
+  state). Leave this empty to skip that LED entirely; you don't need to
+  wire up all four buttons.
+- **On Color** / **On Brightness** — shown when every target entity is
+  outside that LED's "off" state.
+- **Mixed Color** — shown when some, but not all, target entities are
+  outside that LED's "off" state (only relevant if you assign more than
+  one entity to that LED).
+- **Off State** — the state value that counts as "off" for this LED,
+  default `off`. Lights, switches, and binary_sensors need no change
+  here. Point a LED at an `alarm_control_panel` instead by setting its
+  Off State to `disarmed`: any of that entity's other states (`armed_home`,
+  `armed_away`, `pending`, `triggered`, …) then all read as "on" for
+  that LED, with no separate handling needed for each one.
 
 A shared **Off Color** / **Off Brightness** (dim rather than fully black,
 so buttons stay visible at night) applies whenever an LED's targets are
-all off.
+all in its own off state.
 
 ### Why `mode: restart` (not `parallel`)
 

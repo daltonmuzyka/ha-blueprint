@@ -3,12 +3,20 @@ blueprint:
   description: >
     Drives all four BTN-1 LEDs purely from entity state — no button-press
     actions here. Each LED watches one or more entities you choose (a
-    light, a switch, a binary_sensor, an input_boolean — anything with a
-    literal on/off state) and shows an idle color when every watched
-    entity is off, its own "on" color when every watched entity is on,
-    and a mixed color when they disagree (only relevant if you assign
-    more than one entity to that LED). Recomputed on every relevant
-    state change, plus at Home Assistant startup and on blueprint reload.
+    light, a switch, a binary_sensor, an alarm_control_panel, anything
+    with a state) and shows an idle color when every watched entity is
+    in that LED's "off" state, its own "on" color when every watched
+    entity is anywhere else, and a mixed color when they disagree (only
+    relevant if you assign more than one entity to that LED). Recomputed
+    on every relevant state change, plus at Home Assistant startup and
+    on blueprint reload.
+
+    Each LED's "off" state defaults to `off`, which covers lights,
+    switches, binary_sensors, and input_booleans as-is. Point a LED at an
+    entity with different state names — e.g. an alarm_control_panel,
+    whose states are `disarmed` / `armed_home` / `pending` / etc. — by
+    setting that LED's Off State to `disarmed`; every other state it can
+    report then counts as "on".
 
     Leave an LED's "Target Entities" empty to skip it entirely — you
     don't need to wire up all four buttons.
@@ -62,6 +70,16 @@ blueprint:
           default: [255, 160, 0]
           selector:
             color_rgb: {}
+        led_1_off_state:
+          name: Off State
+          description: >-
+            The state value that counts as "off" for this LED's target
+            entities. Any other state counts as "on". Default "off" works
+            for lights/switches/binary_sensors; use e.g. "disarmed" for an
+            alarm_control_panel.
+          default: "off"
+          selector:
+            text: {}
     led_2:
       name: "LED 2"
       icon: mdi:numeric-2-box-outline
@@ -100,6 +118,16 @@ blueprint:
           default: [255, 160, 0]
           selector:
             color_rgb: {}
+        led_2_off_state:
+          name: Off State
+          description: >-
+            The state value that counts as "off" for this LED's target
+            entities. Any other state counts as "on". Default "off" works
+            for lights/switches/binary_sensors; use e.g. "disarmed" for an
+            alarm_control_panel.
+          default: "off"
+          selector:
+            text: {}
     led_3:
       name: "LED 3"
       icon: mdi:numeric-3-box-outline
@@ -138,6 +166,16 @@ blueprint:
           default: [255, 160, 0]
           selector:
             color_rgb: {}
+        led_3_off_state:
+          name: Off State
+          description: >-
+            The state value that counts as "off" for this LED's target
+            entities. Any other state counts as "on". Default "off" works
+            for lights/switches/binary_sensors; use e.g. "disarmed" for an
+            alarm_control_panel.
+          default: "off"
+          selector:
+            text: {}
     led_4:
       name: "LED 4"
       icon: mdi:numeric-4-box-outline
@@ -176,6 +214,16 @@ blueprint:
           default: [255, 160, 0]
           selector:
             color_rgb: {}
+        led_4_off_state:
+          name: Off State
+          description: >-
+            The state value that counts as "off" for this LED's target
+            entities. Any other state counts as "on". Default "off" works
+            for lights/switches/binary_sensors; use e.g. "disarmed" for an
+            alarm_control_panel.
+          default: "off"
+          selector:
+            text: {}
     off_color:
       name: Off Color (shared idle state)
       description: Shown by any LED whose target entities are all off. Kept dim rather than fully black, so buttons stay visible at night.
@@ -213,41 +261,46 @@ variables:
   led_1_on_rgb: !input led_1_on_color
   led_1_on_br: !input led_1_on_brightness
   led_1_mixed_rgb: !input led_1_mixed_color
+  led_1_off_state_value: !input led_1_off_state
   led_2_led: !input led_2_entity
   led_2_targets: !input led_2_targets
   led_2_on_rgb: !input led_2_on_color
   led_2_on_br: !input led_2_on_brightness
   led_2_mixed_rgb: !input led_2_mixed_color
+  led_2_off_state_value: !input led_2_off_state
   led_3_led: !input led_3_entity
   led_3_targets: !input led_3_targets
   led_3_on_rgb: !input led_3_on_color
   led_3_on_br: !input led_3_on_brightness
   led_3_mixed_rgb: !input led_3_mixed_color
+  led_3_off_state_value: !input led_3_off_state
   led_4_led: !input led_4_entity
   led_4_targets: !input led_4_targets
   led_4_on_rgb: !input led_4_on_color
   led_4_on_br: !input led_4_on_brightness
   led_4_mixed_rgb: !input led_4_mixed_color
+  led_4_off_state_value: !input led_4_off_state
   off_rgb: !input off_color
   off_br: !input off_brightness
 action:
   # Drop any LED whose Target Entities was left empty, then recompute the
-  # rest: off / mixed / on, based purely on how many of each LED's targets
-  # are currently "on".
+  # rest: off / mixed / on, based on how many of each LED's targets are
+  # currently outside that LED's own "off" state (e.g. not literally
+  # "off", or not "disarmed" for an alarm_control_panel).
   - variables:
       led_configs: >-
         {{ [
-          {'led': led_1_led, 'targets': led_1_targets, 'on_color': led_1_on_rgb, 'on_brightness': led_1_on_br, 'mixed_color': led_1_mixed_rgb},
-          {'led': led_2_led, 'targets': led_2_targets, 'on_color': led_2_on_rgb, 'on_brightness': led_2_on_br, 'mixed_color': led_2_mixed_rgb},
-          {'led': led_3_led, 'targets': led_3_targets, 'on_color': led_3_on_rgb, 'on_brightness': led_3_on_br, 'mixed_color': led_3_mixed_rgb},
-          {'led': led_4_led, 'targets': led_4_targets, 'on_color': led_4_on_rgb, 'on_brightness': led_4_on_br, 'mixed_color': led_4_mixed_rgb},
+          {'led': led_1_led, 'targets': led_1_targets, 'on_color': led_1_on_rgb, 'on_brightness': led_1_on_br, 'mixed_color': led_1_mixed_rgb, 'off_state': led_1_off_state_value},
+          {'led': led_2_led, 'targets': led_2_targets, 'on_color': led_2_on_rgb, 'on_brightness': led_2_on_br, 'mixed_color': led_2_mixed_rgb, 'off_state': led_2_off_state_value},
+          {'led': led_3_led, 'targets': led_3_targets, 'on_color': led_3_on_rgb, 'on_brightness': led_3_on_br, 'mixed_color': led_3_mixed_rgb, 'off_state': led_3_off_state_value},
+          {'led': led_4_led, 'targets': led_4_targets, 'on_color': led_4_on_rgb, 'on_brightness': led_4_on_br, 'mixed_color': led_4_mixed_rgb, 'off_state': led_4_off_state_value},
         ] | rejectattr('targets', 'eq', []) | list }}
   - repeat:
       for_each: "{{ led_configs }}"
       sequence:
         - variables:
             members: "{{ expand(repeat.item.targets) }}"
-            on_count: "{{ members | selectattr('state', 'eq', 'on') | list | count }}"
+            on_count: "{{ members | rejectattr('state', 'eq', repeat.item.off_state) | list | count }}"
             total: "{{ members | count }}"
         - action: light.turn_on
           target:
