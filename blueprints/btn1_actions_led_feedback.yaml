@@ -1,0 +1,403 @@
+# Modified by Dalton Muzyka, 2026: added LED status, press flash and resync.
+# Based on the Apollo Automation BTN-1 Blueprint by Brandon Harvey (2025), itself
+# modified from https://github.com/jesserockz/blueprints (esphome-button-4x.yaml).
+# This file is licensed under the Apache License, Version 2.0
+# (http://www.apache.org/licenses/LICENSE-2.0).
+blueprint:
+  name: Apollo BTN-1 with LED Feedback
+  description: >-
+    Single, double, triple and hold actions for each BTN-1 button, plus LED
+    feedback. Each button's LED can show whether chosen entities are off, mixed or on, and can
+    flash when a press is received. Turn on "Prevent Sleep" on the BTN-1, because
+    the LEDs go out when it sleeps.
+
+
+    Modified from the Apollo Automation BTN-1 Blueprint by Brandon Harvey (Smart
+    Home Sellout), based on original YAML by Jesse at ESPHome.
+  domain: automation
+  source_url: https://github.com/daltonmuzyka/ha-blueprint/blob/claude/btn1-bedroom-control-blueprint-8c61b0/blueprints/btn1_actions_led_feedback.yaml
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    device:
+      name: Apollo BTN-1
+      description: Select the BTN-1 from the dropdown.
+      selector:
+        device:
+          filter:
+            - integration: esphome
+              manufacturer: ApolloAutomation
+              model: BTN-1
+          multiple: false
+    led_feedback:
+      name: LED feedback
+      icon: mdi:led-on
+      description: Settings shared by all four LEDs
+      collapsed: true
+      input:
+        on_brightness:
+          name: Brightness when on
+          default: 20
+          selector:
+            number: {min: 1, max: 100, unit_of_measurement: "%"}
+        off_brightness:
+          name: Brightness when off
+          description: 0 turns the LED off. Otherwise use 16 or more, the LED's working minimum.
+          default: 16
+          selector:
+            number: {min: 0, max: 100, unit_of_measurement: "%"}
+        off_color:
+          name: Color when off
+          description: Only used if the brightness above is more than 0.
+          default: [255, 0, 0]
+          selector:
+            color_rgb: {}
+        mixed_color:
+          name: Color when mixed
+          description: Shown when some, but not all, of a button's entities or group members are on.
+          default: [255, 255, 0]
+          selector:
+            color_rgb: {}
+        flash_enabled:
+          name: Flash when a press is received
+          default: true
+          selector:
+            boolean: {}
+        flash_color:
+          name: Flash color
+          default: [255, 255, 255]
+          selector:
+            color_rgb: {}
+        flash_ms:
+          name: Flash length
+          default: 300
+          selector:
+            number: {min: 100, max: 3000, step: 50, unit_of_measurement: ms}
+        active_states:
+          name: States that count as on
+          default: ["on", "open", "opening", "unlocked", "playing", "home", "heat", "cool", "heat_cool", "auto", "cleaning", "armed_home", "armed_away", "armed_night", "armed_vacation", "armed_custom_bypass", "triggered"]
+          selector:
+            text:
+              multiple: true
+    button_1:
+      name: Button 1
+      icon: mdi:numeric-1-box-outline
+      description: Actions and LED status for Button 1
+      collapsed: true
+      input:
+        button_1_single:
+          name: Single Click
+          default: []
+          selector:
+            action: {}
+        button_1_double:
+          name: Double Click
+          default: []
+          selector:
+            action: {}
+        button_1_triple:
+          name: Triple Click
+          default: []
+          selector:
+            action: {}
+        button_1_hold:
+          name: Hold
+          default: []
+          selector:
+            action: {}
+        button_1_status:
+          name: LED shows the state of
+          description: Lights, switches, groups or an alarm panel. Leave empty for no status.
+          default: []
+          selector:
+            entity:
+              multiple: true
+        button_1_color:
+          name: LED color when on
+          default: [0, 255, 0]
+          selector:
+            color_rgb: {}
+    button_2:
+      name: Button 2
+      icon: mdi:numeric-2-box-outline
+      description: Actions and LED status for Button 2
+      collapsed: true
+      input:
+        button_2_single:
+          name: Single Click
+          default: []
+          selector:
+            action: {}
+        button_2_double:
+          name: Double Click
+          default: []
+          selector:
+            action: {}
+        button_2_triple:
+          name: Triple Click
+          default: []
+          selector:
+            action: {}
+        button_2_hold:
+          name: Hold
+          default: []
+          selector:
+            action: {}
+        button_2_status:
+          name: LED shows the state of
+          description: Lights, switches, groups or an alarm panel. Leave empty for no status.
+          default: []
+          selector:
+            entity:
+              multiple: true
+        button_2_color:
+          name: LED color when on
+          default: [0, 255, 0]
+          selector:
+            color_rgb: {}
+    button_3:
+      name: Button 3
+      icon: mdi:numeric-3-box-outline
+      description: Actions and LED status for Button 3
+      collapsed: true
+      input:
+        button_3_single:
+          name: Single Click
+          default: []
+          selector:
+            action: {}
+        button_3_double:
+          name: Double Click
+          default: []
+          selector:
+            action: {}
+        button_3_triple:
+          name: Triple Click
+          default: []
+          selector:
+            action: {}
+        button_3_hold:
+          name: Hold
+          default: []
+          selector:
+            action: {}
+        button_3_status:
+          name: LED shows the state of
+          description: Lights, switches, groups or an alarm panel. Leave empty for no status.
+          default: []
+          selector:
+            entity:
+              multiple: true
+        button_3_color:
+          name: LED color when on
+          default: [0, 255, 0]
+          selector:
+            color_rgb: {}
+    button_4:
+      name: Button 4
+      icon: mdi:numeric-4-box-outline
+      description: Actions and LED status for Button 4
+      collapsed: true
+      input:
+        button_4_single:
+          name: Single Click
+          default: []
+          selector:
+            action: {}
+        button_4_double:
+          name: Double Click
+          default: []
+          selector:
+            action: {}
+        button_4_triple:
+          name: Triple Click
+          default: []
+          selector:
+            action: {}
+        button_4_hold:
+          name: Hold
+          default: []
+          selector:
+            action: {}
+        button_4_status:
+          name: LED shows the state of
+          description: Lights, switches, groups or an alarm panel. Leave empty for no status.
+          default: []
+          selector:
+            entity:
+              multiple: true
+        button_4_color:
+          name: LED color when on
+          default: [0, 255, 0]
+          selector:
+            color_rgb: {}
+
+mode: parallel
+max: 25
+max_exceeded: silent
+
+trigger_variables:
+  deviceid: !input device
+  entities: "{{ device_entities(deviceid) }}"
+  event_1_entity: "{{ entities | select('search', '^event[.].*_button_1') | list | last }}"
+  event_2_entity: "{{ entities | select('search', '^event[.].*_button_2') | list | last }}"
+  event_3_entity: "{{ entities | select('search', '^event[.].*_button_3') | list | last }}"
+  event_4_entity: "{{ entities | select('search', '^event[.].*_button_4') | list | last }}"
+
+triggers:
+  - trigger: event
+    id: press_1
+    event_type: state_changed
+    event_data:
+      entity_id: "{{ event_1_entity }}"
+  - trigger: event
+    id: press_2
+    event_type: state_changed
+    event_data:
+      entity_id: "{{ event_2_entity }}"
+  - trigger: event
+    id: press_3
+    event_type: state_changed
+    event_data:
+      entity_id: "{{ event_3_entity }}"
+  - trigger: event
+    id: press_4
+    event_type: state_changed
+    event_data:
+      entity_id: "{{ event_4_entity }}"
+  - trigger: state
+    id: status_1
+    entity_id: !input button_1_status
+  - trigger: state
+    id: status_2
+    entity_id: !input button_2_status
+  - trigger: state
+    id: status_3
+    entity_id: !input button_3_status
+  - trigger: state
+    id: status_4
+    entity_id: !input button_4_status
+  - trigger: homeassistant
+    id: resync
+    event: start
+  - trigger: event
+    id: resync
+    event_type: automation_reloaded
+
+actions:
+  - variables:
+      # press = real button press, resync = the BTN-1 came back online,
+      # status = a watched entity changed, ignore = the BTN-1 went offline
+      kind: >-
+        {% if not trigger.id.startswith('press') %}{{ trigger.id.split('_')[0] }}
+        {% else %}
+        {% set old = trigger.event.data.old_state %}
+        {% set new = trigger.event.data.new_state %}
+        {% if new is none or new.state in ['unavailable', 'unknown'] %}ignore
+        {% elif old is none or old.state == 'unavailable' %}{{ 'resync' if trigger.id == 'press_1' else 'ignore' }}
+        {% elif old.state == new.state %}ignore
+        {% else %}press{% endif %}
+        {% endif %}
+      buttons: "{{ [1, 2, 3, 4] if kind == 'resync' else [trigger.id.split('_')[1] | int] }}"
+      press: >-
+        {{ trigger.id.split('_')[1] ~ '_' ~ trigger.event.data.new_state.attributes.event_type
+           if kind == 'press' else 'none' }}
+      on_brightness: !input on_brightness
+      off_brightness: !input off_brightness
+      off_color: !input off_color
+      mixed_color: !input mixed_color
+      flash_enabled: !input flash_enabled
+      flash_color: !input flash_color
+      flash_ms: !input flash_ms
+      active_states: !input active_states
+      status_1: !input button_1_status
+      color_1: !input button_1_color
+      status_2: !input button_2_status
+      color_2: !input button_2_color
+      status_3: !input button_3_status
+      color_3: !input button_3_color
+      status_4: !input button_4_status
+      color_4: !input button_4_color
+      watched: "{{ [status_1, status_2, status_3, status_4] }}"
+      colors: "{{ [color_1, color_2, color_3, color_4] }}"
+      led_entities: "{{ device_entities(deviceid) | select('search', '^light[.]') | list }}"
+      flash: "{{ kind == 'press' and flash_enabled }}"
+  - condition: template
+    value_template: "{{ kind != 'ignore' }}"
+  - parallel:
+      # LED feedback
+      - sequence:
+          - if: "{{ kind == 'resync' }}"
+            then:
+              - delay: 3
+          - repeat:
+              for_each: "{{ buttons }}"
+              sequence:
+                - variables:
+                    n: "{{ repeat.item }}"
+                    led: "{{ led_entities | select('search', 'btn_' ~ n ~ '_light(_[0-9]+)?$') | list | first | default('') }}"
+                - if: "{{ led != '' and (flash or watched[n - 1] | count > 0) }}"
+                  then:
+                    - if: "{{ flash }}"
+                      then:
+                        - action: light.turn_on
+                          continue_on_error: true
+                          target:
+                            entity_id: "{{ led }}"
+                          data:
+                            rgb_color: "{{ flash_color }}"
+                            brightness_pct: 100
+                        - delay:
+                            milliseconds: "{{ flash_ms }}"
+                    - variables:
+                        on_count: "{{ expand(watched[n - 1]) | map(attribute='state') | select('in', active_states) | list | count }}"
+                        total: "{{ expand(watched[n - 1]) | map(attribute='state') | reject('in', ['unavailable', 'unknown']) | list | count }}"
+                        level: "{{ on_brightness if on_count > 0 else (off_brightness if watched[n - 1] | count > 0 else 0) }}"
+                    - if: "{{ level | int > 0 }}"
+                      then:
+                        - action: light.turn_on
+                          continue_on_error: true
+                          target:
+                            entity_id: "{{ led }}"
+                          data:
+                            rgb_color: "{{ off_color if on_count == 0 else (colors[n - 1] if on_count >= total else mixed_color) }}"
+                            brightness_pct: "{{ level | int }}"
+                      else:
+                        - action: light.turn_off
+                          continue_on_error: true
+                          target:
+                            entity_id: "{{ led }}"
+      # Button actions
+      - choose:
+          - conditions: "{{ press == '1_click' }}"
+            sequence: !input button_1_single
+          - conditions: "{{ press == '1_double_click' }}"
+            sequence: !input button_1_double
+          - conditions: "{{ press == '1_triple_click' }}"
+            sequence: !input button_1_triple
+          - conditions: "{{ press == '1_hold' }}"
+            sequence: !input button_1_hold
+          - conditions: "{{ press == '2_click' }}"
+            sequence: !input button_2_single
+          - conditions: "{{ press == '2_double_click' }}"
+            sequence: !input button_2_double
+          - conditions: "{{ press == '2_triple_click' }}"
+            sequence: !input button_2_triple
+          - conditions: "{{ press == '2_hold' }}"
+            sequence: !input button_2_hold
+          - conditions: "{{ press == '3_click' }}"
+            sequence: !input button_3_single
+          - conditions: "{{ press == '3_double_click' }}"
+            sequence: !input button_3_double
+          - conditions: "{{ press == '3_triple_click' }}"
+            sequence: !input button_3_triple
+          - conditions: "{{ press == '3_hold' }}"
+            sequence: !input button_3_hold
+          - conditions: "{{ press == '4_click' }}"
+            sequence: !input button_4_single
+          - conditions: "{{ press == '4_double_click' }}"
+            sequence: !input button_4_double
+          - conditions: "{{ press == '4_triple_click' }}"
+            sequence: !input button_4_triple
+          - conditions: "{{ press == '4_hold' }}"
+            sequence: !input button_4_hold
